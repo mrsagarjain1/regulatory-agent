@@ -1,0 +1,42 @@
+[project]
+name = "irdai-regulation-agent"
+version = "0.1.0"
+description = "AI-powered backend agent for IRDAI regulation scraping, indexing, and intelligent access"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "beanie>=1.26.0,<2.0.0",
+    "motor>=3.6.0",
+    "playwright>=1.49.0",
+    "pymupdf>=1.25.0",
+    "pytesseract>=0.3.13",
+    "langchain>=0.3.0",
+    "langchain-community>=0.3.0",
+    "openai>=1.50.0",
+    "apscheduler>=3.10.0",
+    "pydantic-settings>=2.6.0",
+    "httpx>=0.27.0",
+    "pillow>=10.4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "hypothesis>=6.112.0",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

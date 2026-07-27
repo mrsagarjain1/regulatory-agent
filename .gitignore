@@ -216,3 +216,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# =============================================================================
+# Project-specific
+# =============================================================================
+
+# Kiro workspace specs
+.kiro/
+
+# Utility scripts with credentials
+scripts/
+
+# Generated requirements.txt (using pyproject.toml + uv)
+requirements.txt
+
+# Docker
+.dockerignore
