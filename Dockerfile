@@ -53,7 +53,8 @@ RUN playwright install --with-deps chromium
 # Copy application source
 COPY app/ ./app/
 COPY pyproject.toml ./
+COPY scrape_config.json ./
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}

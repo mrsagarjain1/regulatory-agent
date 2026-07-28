@@ -12,6 +12,11 @@ class Category(str, Enum):
     MASTER_CIRCULAR = "Master_Circular"
     EXPOSURE_DRAFT = "Exposure_Draft"
     ORDER = "Order"
+    ACT = "Act"
+    RULE = "Rule"
+    REGULATION = "Regulation"
+    NOTICE = "Notice"
+    AML_CFT = "AML_CFT"
 
 
 class Applicability(str, Enum):

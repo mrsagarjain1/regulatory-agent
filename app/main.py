@@ -124,6 +124,23 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Add CORS middleware
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3000",
+        "https://*.vercel.app",
+        "https://*.onrender.com",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # Add structured JSON request logging middleware
 app.add_middleware(RequestLoggingMiddleware)
 

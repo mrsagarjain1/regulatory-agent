@@ -209,6 +209,10 @@ class RegulationSummary(BaseModel):
     applicability: Optional[Applicability] = None
     language: Optional[Language] = None
     processing_status: ProcessingStatus
+    pdf_url: Optional[str] = None
+    line_of_business: list[str] = []
+    summary: Optional[str] = None
+    enriched: bool = False
 
 
 class RegulationDetail(BaseModel):
@@ -229,3 +233,15 @@ class RegulationDetail(BaseModel):
     page_count: Optional[int] = None
     created_at: datetime
     updated_at: datetime
+
+    # Enriched metadata
+    regulator: str = "IRDAI"
+    date_of_applicability: Optional[str] = None
+    line_of_business: list[str] = []
+    applicability_entities: Optional[str] = None
+    action_items: list[str] = []
+    repealed: bool = False
+    repealed_by: Optional[str] = None
+    repeals_regulation: Optional[str] = None
+    summary: Optional[str] = None
+    enriched: bool = False

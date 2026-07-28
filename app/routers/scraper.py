@@ -35,18 +35,9 @@ async def _scrape_job_background(
     month: Optional[int] = None,
     category=None,
 ) -> None:
-    """Background task that runs a scrape job.
-
-    Updates the ScrapeJob status to running and delegates to ScraperService.
-    """
-    # Mark the job as running
-    job = await ScrapeJob.find_one(ScrapeJob.job_id == job_id)
-    if job:
-        job.status = JobStatus.RUNNING
-        await job.save()
-
+    """Background task that runs a scrape job using the existing job record."""
     scraper = ScraperService()
-    await scraper.run_scrape_job(year=year, month=month, category=category)
+    await scraper.run_scrape_job(year=year, month=month, category=category, existing_job_id=job_id)
 
 
 async def _reprocess_document_background(doc: RegulationDocument) -> None:
@@ -65,10 +56,12 @@ async def trigger_scrape(
     Accepts optional filters (year, month, category). Returns 409 if a job
     is already running.
     """
-    # Check if a job is already running
-    running_job = await ScrapeJob.find_one({"status": JobStatus.RUNNING.value})
-    if running_job:
-        raise ScraperConflictError("A scrape job is already running")
+    # Check if a job is already running or pending
+    active_job = await ScrapeJob.find_one(
+        {"status": {"$in": [JobStatus.RUNNING.value, JobStatus.PENDING.value]}}
+    )
+    if active_job:
+        raise ScraperConflictError("A scrape job is already running or pending")
 
     # Create a new ScrapeJob with status=pending
     job_id = str(uuid.uuid4())

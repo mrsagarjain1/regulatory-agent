@@ -42,7 +42,7 @@ async def agent_summarize(id: str) -> SummaryResponse:
         DocumentNotProcessedError: 422 if the document has not been processed.
     """
     agent = AgentService()
-    return await agent.summarize(document_id=id)
+    return await agent.summarize(document_id=id.strip())
 
 
 @router.post("/compare", response_model=ComparisonResponse)

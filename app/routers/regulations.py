@@ -159,6 +159,10 @@ async def list_regulations(
                 applicability=doc.applicability,
                 language=doc.language,
                 processing_status=doc.processing_status,
+                pdf_url=doc.pdf_url,
+                line_of_business=doc.line_of_business,
+                summary=doc.summary,
+                enriched=doc.enriched,
             )
             for doc in results
         ]
@@ -197,6 +201,16 @@ async def get_regulation(id: str) -> RegulationDetail:
         page_count=doc.page_count,
         created_at=doc.created_at,
         updated_at=doc.updated_at,
+        regulator=doc.regulator,
+        date_of_applicability=doc.date_of_applicability,
+        line_of_business=doc.line_of_business,
+        applicability_entities=doc.applicability_entities,
+        action_items=doc.action_items,
+        repealed=doc.repealed,
+        repealed_by=doc.repealed_by,
+        repeals_regulation=doc.repeals_regulation,
+        summary=doc.summary,
+        enriched=doc.enriched,
     )
 
 

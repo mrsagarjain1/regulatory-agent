@@ -40,6 +40,17 @@ def _make_regulation_doc(
     doc.page_count = 5
     doc.created_at = datetime(2024, 6, 15, 10, 0, 0, tzinfo=timezone.utc)
     doc.updated_at = datetime(2024, 6, 15, 10, 0, 0, tzinfo=timezone.utc)
+    # Enrichment fields
+    doc.line_of_business = []
+    doc.summary = None
+    doc.enriched = False
+    doc.regulator = "IRDAI"
+    doc.date_of_applicability = None
+    doc.applicability_entities = None
+    doc.action_items = []
+    doc.repealed = False
+    doc.repealed_by = None
+    doc.repeals_regulation = None
     return doc
 
 

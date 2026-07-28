@@ -124,16 +124,18 @@ class ScraperService:
         year: Optional[int] = None,
         month: Optional[int] = None,
         category: Optional[Category] = None,
+        existing_job_id: Optional[str] = None,
     ) -> ScrapeJob:
         """Execute a full scrape job with optional filters.
 
-        Creates a ScrapeJob record, navigates pages, extracts metadata,
-        downloads PDFs, and updates job status/timestamps on completion.
+        Creates a ScrapeJob record (or uses existing one), navigates pages,
+        extracts metadata, downloads PDFs, and updates job status/timestamps.
 
         Args:
             year: Optional year filter for publication_date.
             month: Optional month filter for publication_date.
             category: Optional category filter.
+            existing_job_id: If provided, use this existing job instead of creating a new one.
 
         Returns:
             The completed ScrapeJob record.
@@ -152,16 +154,35 @@ class ScraperService:
             },
         )
 
-        # Create ScrapeJob record
-        job = ScrapeJob(
-            job_id=str(uuid.uuid4()),
-            status=JobStatus.RUNNING,
-            filters=ScrapeJobFilters(year=year, month=month, category=category),
-            started_at=datetime.now(timezone.utc),
-            config_path=config_path,
-            config_hash=config_hash,
-        )
-        await job.insert()
+        # Use existing job or create a new one
+        if existing_job_id:
+            job = await ScrapeJob.find_one(ScrapeJob.job_id == existing_job_id)
+            if job:
+                job.status = JobStatus.RUNNING
+                job.config_path = config_path
+                job.config_hash = config_hash
+                await job.save()
+            else:
+                # Fallback: create new if not found
+                job = ScrapeJob(
+                    job_id=existing_job_id,
+                    status=JobStatus.RUNNING,
+                    filters=ScrapeJobFilters(year=year, month=month, category=category),
+                    started_at=datetime.now(timezone.utc),
+                    config_path=config_path,
+                    config_hash=config_hash,
+                )
+                await job.insert()
+        else:
+            job = ScrapeJob(
+                job_id=str(uuid.uuid4()),
+                status=JobStatus.RUNNING,
+                filters=ScrapeJobFilters(year=year, month=month, category=category),
+                started_at=datetime.now(timezone.utc),
+                config_path=config_path,
+                config_hash=config_hash,
+            )
+            await job.insert()
 
         try:
             # Determine which listing pages to scrape
@@ -311,7 +332,21 @@ class ScraperService:
         # Wait for JS content to render
         await page.wait_for_timeout(3000)
 
+        # Wait for the table to appear (categories may load async)
+        if selectors.document_row:
+            try:
+                await page.wait_for_selector(selectors.document_row, timeout=10000)
+            except Exception:
+                # Table might not exist for this category — proceed anyway
+                logger.info(
+                    "Document row selector '%s' not found within timeout for %s",
+                    selectors.document_row,
+                    listing_config.category.value,
+                )
+
         current_page_num = 0
+        seen_ids: set[str] = set()  # Track IDs within this scrape to detect infinite loops
+        consecutive_empty_pages = 0  # Track consecutive pages with no new docs
 
         while current_page_num < pagination.max_pages:
             # Get page HTML size for validation
@@ -326,34 +361,110 @@ class ScraperService:
             rows = await page.query_selector_all(selectors.document_row)
             page_docs: list[DocumentMetadata] = []
 
-            for row in rows:
+            # Log row count for monitoring
+            if rows:
+                first_row_text = await rows[0].inner_text()
+                logger.info(
+                    "Found %d rows on page %d of %s. First row preview: %s",
+                    len(rows),
+                    current_page_num + 1,
+                    listing_config.category.value,
+                    first_row_text[:120].replace('\n', ' | '),
+                )
+
+            null_count = 0
+            exception_count = 0
+            first_exception = None
+            for idx, row in enumerate(rows):
                 try:
                     doc_meta = await self._extract_row_metadata(
                         row, selectors, listing_config.category, base_url
                     )
                     if doc_meta is None:
-                        continue
-
-                    # Apply year/month filter
-                    if not self._matches_date_filter(
-                        doc_meta.publication_date, year, month
-                    ):
+                        null_count += 1
                         continue
 
                     page_docs.append(doc_meta)
                 except Exception as e:
-                    logger.warning("Failed to extract row metadata: %s", str(e))
+                    exception_count += 1
+                    if first_exception is None:
+                        first_exception = f"row[{idx}]: {type(e).__name__}: {str(e)[:200]}"
                     continue
+
+            if exception_count > 0:
+                logger.warning(
+                    "Page %d of %s: %d/%d rows threw exceptions. First: %s",
+                    current_page_num + 1,
+                    listing_config.category.value,
+                    exception_count,
+                    len(rows),
+                    first_exception,
+                )
 
             # Validate extraction result
             self._validate_extraction_result(page_html_size, len(page_docs))
 
-            documents.extend(page_docs)
+            # Early exit: if page 1 yields 0 docs, the selectors don't match this category's DOM
+            if current_page_num == 0 and len(page_docs) == 0:
+                logger.warning(
+                    "First page of %s yielded 0 documents — selectors may not match DOM structure. Skipping pagination.",
+                    listing_config.category.value,
+                )
+                break
+
+            # Dedup: detect infinite pagination loops (same docs repeated)
+            new_docs = [d for d in page_docs if d.document_id not in seen_ids]
+            if current_page_num > 0 and len(new_docs) == 0 and len(page_docs) > 0:
+                logger.info(
+                    "All %d docs on page %d already seen — pagination loop detected for %s, stopping",
+                    len(page_docs),
+                    current_page_num + 1,
+                    listing_config.category.value,
+                )
+                break
+
+            # Early exit if consecutive pages return 0 new docs
+            if current_page_num > 0 and len(new_docs) == 0:
+                consecutive_empty_pages += 1
+                if consecutive_empty_pages >= 2:
+                    logger.info(
+                        "2 consecutive empty pages for %s — stopping pagination",
+                        listing_config.category.value,
+                    )
+                    break
+            else:
+                consecutive_empty_pages = 0
+
+            for d in page_docs:
+                seen_ids.add(d.document_id)
+
+            # Apply year/month filter AFTER pagination decisions.
+            # This keeps pagination working (uses unfiltered page_docs for dedup/empty detection)
+            # but only returns matching docs to avoid holding all history in RAM.
+            if year is not None or month is not None:
+                new_docs = [
+                    d for d in new_docs
+                    if self._matches_date_filter(d.publication_date, year, month)
+                ]
+                # Smart early-stop: IRDAI tables are sorted newest-first.
+                # If we extracted docs but NONE match the date filter, all subsequent
+                # pages will be even older — no point continuing.
+                if len(page_docs) > 0 and len(new_docs) == 0:
+                    logger.info(
+                        "Page %d of %s: no docs match year=%s — stopping (table sorted newest-first)",
+                        current_page_num + 1,
+                        listing_config.category.value,
+                        year,
+                    )
+                    break
+
+            documents.extend(new_docs)
             logger.info(
-                "Page %d of %s: extracted %d documents",
+                "Page %d of %s: %d extracted, %d kept (after dedup + date filter)",
                 current_page_num + 1,
                 listing_config.category.value,
                 len(page_docs),
+                len(new_docs),
             )
 
             # Try to navigate to next page via JS pagination
@@ -361,26 +472,154 @@ class ScraperService:
             if current_page_num >= pagination.max_pages:
                 break
 
-            # Look for Next button/link
-            next_link = None
-            for selector in pagination.next_selector.split(", "):
-                next_link = await page.query_selector(selector.strip())
-                if next_link:
-                    break
+            # Click the pagination "Next" link within the table's pagination controls.
+            # IRDAI uses Liferay's pagination bar with real URLs (not javascript:).
+            # The "Next" link has href="https://irdai.gov.in/circulars?...cur=2" etc.
 
-            if next_link is None:
+            has_next = await self._click_next_page(page, pagination.next_selector)
+            if not has_next:
                 logger.info("No next page found for %s, stopping", listing_config.category.value)
                 break
 
-            # Click Next and wait for new content to load
-            try:
-                await next_link.click()
-                await page.wait_for_timeout(2000)
-            except Exception as e:
-                logger.warning("Failed to click next page: %s", str(e))
-                break
+            # Wait for the page to settle after navigation.
+            # _click_next_page uses page.goto() for regular URLs (which already
+            # waits for domcontentloaded), so we just need extra time for JS rendering.
+            await page.wait_for_timeout(3000)
+
+            # Re-verify table rows exist after pagination
+            if selectors.document_row:
+                try:
+                    await page.wait_for_selector(selectors.document_row, timeout=10000)
+                except Exception:
+                    logger.info(
+                        "Table rows not found after pagination for %s, stopping",
+                        listing_config.category.value,
+                    )
+                    break
 
         return documents
+
+    async def _click_next_page(self, page: Page, next_selector: str) -> bool:
+        """Navigate to the next pagination page.
+
+        IRDAI uses Liferay's pagination which renders "Next" as a regular <a> tag
+        with a full URL (e.g., href="https://irdai.gov.in/circulars?...cur=2").
+        When on the first/last page, the link's parent <li> has class "disabled"
+        and the href is "javascript:;" (a no-op).
+
+        Strategy:
+        1. Find the "Next" link in pagination containers
+        2. If parent is disabled → last page, return False
+        3. If href is a real URL → page.goto() directly (most reliable)
+        4. If href is javascript: → eval() as fallback
+
+        Args:
+            page: Playwright Page instance.
+            next_selector: CSS selector string from pagination config (unused, kept for API compat).
+
+        Returns:
+            True if navigation to next page succeeded, False if no next page.
+        """
+        try:
+            # Extract the Next link's href and disabled status from the DOM
+            result = await page.evaluate("""() => {
+                // Search pagination containers for the "Next" link
+                const containers = document.querySelectorAll(
+                    '.lfr-pagination-buttons, ' +
+                    '.taglib-search-iterator-page-iterator-bottom, ' +
+                    '.taglib-search-iterator-page-iterator-top, ' +
+                    '.search-container .pagination, ' +
+                    '.pagination, ' +
+                    '.pager'
+                );
+                
+                for (const container of containers) {
+                    const links = container.querySelectorAll('a');
+                    for (const link of links) {
+                        const text = link.textContent.trim();
+                        if (text === 'Next' || text === 'Next →' || text === '»') {
+                            // Check if disabled (parent <li> has class "disabled")
+                            const parent = link.parentElement;
+                            if (parent && parent.classList.contains('disabled')) {
+                                return {status: 'disabled'};
+                            }
+                            if (link.getAttribute('aria-disabled') === 'true') {
+                                return {status: 'disabled'};
+                            }
+                            const href = link.getAttribute('href') || '';
+                            // javascript:; is a no-op (disabled state without class)
+                            if (href === 'javascript:;' || href === 'javascript:void(0)') {
+                                return {status: 'disabled'};
+                            }
+                            return {status: 'found', href: href};
+                        }
+                    }
+                }
+                
+                // Fallback: search all links near pagination context
+                const allLinks = document.querySelectorAll('a');
+                for (const link of allLinks) {
+                    const text = link.textContent.trim();
+                    if (text === 'Next') {
+                        const paginationParent = link.closest(
+                            '.pagination, .pager, [class*="page-iterator"], .lfr-pagination-buttons'
+                        );
+                        if (paginationParent) {
+                            const parent = link.parentElement;
+                            if (parent && parent.classList.contains('disabled')) {
+                                return {status: 'disabled'};
+                            }
+                            const href = link.getAttribute('href') || '';
+                            if (href === 'javascript:;' || href === 'javascript:void(0)') {
+                                return {status: 'disabled'};
+                            }
+                            return {status: 'found', href: href};
+                        }
+                    }
+                }
+                
+                return {status: 'not_found'};
+            }""")
+
+            if result.get("status") == "disabled":
+                logger.info("Next button is disabled — last page reached")
+                return False
+            elif result.get("status") == "not_found":
+                return False
+
+            href = result.get("href", "")
+            logger.info("Pagination Next href: %s", href[:150])
+
+            # If it's a real URL, navigate directly with page.goto()
+            # This is the primary case for IRDAI — "Next" links are full URLs
+            if href and not href.startswith("javascript:"):
+                # Ensure it's an absolute URL
+                if not href.startswith("http"):
+                    base = page.url.split("?")[0].rsplit("/", 1)[0]
+                    href = base + "/" + href.lstrip("/")
+                try:
+                    await page.goto(href, wait_until="domcontentloaded")
+                except Exception as e:
+                    logger.warning("page.goto for pagination failed: %s", str(e)[:100])
+                    return False
+                return True
+
+            # Fallback: javascript: href — evaluate it in the page context
+            if href and href.startswith("javascript:"):
+                code = href[len("javascript:"):]
+                if code and code != ";" and code != "void(0)":
+                    try:
+                        await page.evaluate(f"() => {{ {code} }}")
+                    except Exception:
+                        # Navigation may destroy page context — that's fine
+                        pass
+                    return True
+
+            return False
+
+        except Exception as e:
+            logger.info("Pagination failed: %s", str(e)[:100])
+            return False
 
     async def _extract_row_metadata(
         self, row, selectors, category: Category, base_url: str
@@ -388,10 +627,10 @@ class ScraperService:
         """Extract metadata from a single table row element.
 
         Handles the IRDAI Liferay portal table structure where:
-        - Document IDs may be in row attributes or text content like 'file-check_NNNN'
-        - Titles are in the 3rd column
-        - Dates are in the 5th column (format: DD-MM-YYYY)
-        - PDF links are in the last column
+        - Document IDs are in row text as 'file-check_NNNN' or in data attributes
+        - Title is in the configured column (typically col 3)
+        - Date is in the configured column (col 4 for Acts/Rules/Notifications, col 5 for Circulars)
+        - PDF links are direct /documents/ URLs in the last column
 
         Args:
             row: Playwright ElementHandle for the table row.
@@ -406,10 +645,17 @@ class ScraperService:
         document_id: Optional[str] = None
         row_text = await row.inner_text()
 
-        # Look for file-check_NNNN pattern in the row
+        # Look for file-check_NNNN pattern in the row text
         id_match = re.search(r'file-check[_\s]+(\d+)', row_text)
         if id_match:
             document_id = id_match.group(1)
+
+        # Also check the row's innerHTML for file-check (may be in attribute, not visible text)
+        if document_id is None:
+            row_html = await row.evaluate("el => el.innerHTML")
+            id_match = re.search(r'file-check[_-](\d+)', row_html)
+            if id_match:
+                document_id = id_match.group(1)
 
         # Also try data attributes on the row itself
         if document_id is None:
@@ -424,12 +670,32 @@ class ScraperService:
             if title_el:
                 title_english = (await title_el.inner_text()).strip()
 
-        # If no title from configured selector, try to get from all cells
+        # If no title from configured selector, try adjacent columns
+        # (column indexes can shift after pagination when checkbox column disappears)
+        if not title_english:
+            for alt_selector in ["td:nth-child(2)", "td:nth-child(4)"]:
+                alt_el = await row.query_selector(alt_selector)
+                if alt_el:
+                    alt_text = (await alt_el.inner_text()).strip()
+                    # Skip known non-title values
+                    if alt_text and alt_text not in ("Non-Archived", "Archived") and len(alt_text) > 10:
+                        title_english = alt_text
+                        break
+
+        # Final fallback: find the longest text cell (most likely the title)
         if not title_english:
             cells = await row.query_selector_all("td")
-            if len(cells) >= 3:
-                # Third cell typically has the title/short description
-                title_english = (await cells[2].inner_text()).strip()
+            longest_text = ""
+            for cell in cells:
+                cell_text = (await cell.inner_text()).strip()
+                # Skip short values, status values, and dates
+                if (cell_text
+                    and cell_text not in ("Non-Archived", "Archived", "")
+                    and len(cell_text) > len(longest_text)
+                    and len(cell_text) > 10):
+                    longest_text = cell_text
+            if longest_text:
+                title_english = longest_text
 
         if not title_english:
             return None
@@ -677,6 +943,24 @@ class ScraperService:
             except Exception as e:
                 logger.error(
                     "Chunking failed for document %s: %s",
+                    doc.document_id,
+                    str(e),
+                )
+                return
+
+            # Step 4: Enrich with LLM-extracted metadata
+            try:
+                from app.services.enrichment import EnrichmentService
+
+                enricher = EnrichmentService()
+                await enricher.enrich_document(doc)
+                logger.info(
+                    "Document %s enriched",
+                    doc.document_id,
+                )
+            except Exception as e:
+                logger.warning(
+                    "Enrichment failed for document %s (non-blocking): %s",
                     doc.document_id,
                     str(e),
                 )

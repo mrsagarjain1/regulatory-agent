@@ -36,6 +36,19 @@ class RegulationDocument(Document):
     gridfs_file_id: Optional[str] = None
     page_count: Optional[int] = None
     error_message: Optional[str] = None
+
+    # Enriched metadata (extracted by LLM from document content)
+    regulator: str = "IRDAI"
+    date_of_applicability: Optional[str] = None
+    line_of_business: list[str] = Field(default_factory=list)
+    applicability_entities: Optional[str] = None
+    action_items: list[str] = Field(default_factory=list)
+    repealed: bool = False
+    repealed_by: Optional[str] = None
+    repeals_regulation: Optional[str] = None
+    summary: Optional[str] = None
+    enriched: bool = False
+
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
@@ -47,6 +60,7 @@ class RegulationDocument(Document):
             IndexModel([("publication_date", -1)]),
             IndexModel([("category", 1)]),
             IndexModel([("department", 1)]),
+            IndexModel([("enriched", 1)]),
         ]
 
 

@@ -167,12 +167,12 @@ class AgentService:
         system_prompt = SUMMARIZE_PROMPT.format(language=language_name)
         user_content = f"--- Document Text ---\n{context}\n--- End Document Text ---"
 
-        # Call LLM with 60 second timeout
+        # Call LLM with 60 second timeout (JSON mode)
         response_text = await self._call_llm_with_timeout(
-            system_prompt, user_content, timeout=60
+            system_prompt, user_content, timeout=60, json_mode=True
         )
 
-        # Parse response into structured summary
+        # Parse JSON response into structured summary
         summary = self._parse_summary_response(response_text)
 
         return SummaryResponse(
@@ -284,12 +284,12 @@ class AgentService:
             f"--- End Document 2 ---"
         )
 
-        # Call LLM with 60 second timeout
+        # Call LLM with 60 second timeout (JSON mode)
         response_text = await self._call_llm_with_timeout(
-            system_prompt, user_content, timeout=60
+            system_prompt, user_content, timeout=60, json_mode=True
         )
 
-        # Parse response into structured comparison
+        # Parse JSON response into structured comparison
         comparison = self._parse_comparison_response(response_text)
 
         return ComparisonResponse(
@@ -550,7 +550,8 @@ class AgentService:
         )
 
     async def _call_llm_with_timeout(
-        self, system_prompt: str, user_content: str, timeout: int = 60
+        self, system_prompt: str, user_content: str, timeout: int = 60,
+        json_mode: bool = False
     ) -> str:
         """Call DeepSeek-V4 via OpenAI-compatible API with configurable timeout.
 
@@ -558,6 +559,7 @@ class AgentService:
             system_prompt: The system prompt with instructions.
             user_content: The user content (document text).
             timeout: Timeout in seconds for the LLM request.
+            json_mode: If True, request JSON output format.
 
         Returns:
             The LLM-generated response text.
@@ -566,15 +568,19 @@ class AgentService:
             LLMTimeoutError: If the request times out.
         """
         try:
-            response = await self._client.chat.completions.create(
-                model=self._model,
-                messages=[
+            kwargs = {
+                "model": self._model,
+                "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_content},
                 ],
-                temperature=self._temperature,
-                timeout=timeout,
-            )
+                "temperature": self._temperature,
+                "timeout": timeout,
+            }
+            if json_mode:
+                kwargs["response_format"] = {"type": "json_object"}
+
+            response = await self._client.chat.completions.create(**kwargs)
             return response.choices[0].message.content or ""
         except openai.APITimeoutError as e:
             logger.error("LLM request timed out after %d seconds: %s", timeout, e)
@@ -583,82 +589,78 @@ class AgentService:
             ) from e
 
     def _parse_summary_response(self, response_text: str) -> StructuredSummary:
-        """Parse LLM response text into a StructuredSummary.
-
-        Splits the response by section headers (Key Provisions, Applicability,
-        Effective Date, Compliance Requirements). If a section is not found,
-        sets it to None.
+        """Parse LLM JSON response into a StructuredSummary.
 
         Args:
-            response_text: Raw LLM response text.
+            response_text: Raw LLM response text (should be JSON).
 
         Returns:
-            StructuredSummary with parsed sections.
+            StructuredSummary with parsed fields.
         """
-        key_provisions = self._extract_section(
-            response_text, r"Key\s*Provisions"
-        )
-        applicability = self._extract_section(
-            response_text, r"Applicability"
-        )
-        effective_date = self._extract_section(
-            response_text, r"Effective\s*Date"
-        )
-        compliance_requirements = self._extract_section(
-            response_text, r"Compliance\s*Requirements"
-        )
+        import json
 
-        # key_provisions is required; if not found, use the full response
-        if not key_provisions:
-            key_provisions = response_text.strip()
+        try:
+            data = json.loads(response_text)
+            return StructuredSummary(
+                key_provisions=data.get("key_provisions") or response_text.strip(),
+                applicability=data.get("applicability"),
+                effective_date=data.get("effective_date"),
+                compliance_requirements=data.get("compliance_requirements"),
+            )
+        except (json.JSONDecodeError, TypeError):
+            # Fallback: use regex parsing if JSON fails
+            key_provisions = self._extract_section(response_text, r"Key\s*Provisions")
+            applicability = self._extract_section(response_text, r"Applicability")
+            effective_date = self._extract_section(response_text, r"Effective\s*Date")
+            compliance_requirements = self._extract_section(response_text, r"Compliance\s*Requirements")
 
-        return StructuredSummary(
-            key_provisions=key_provisions,
-            applicability=applicability or None,
-            effective_date=effective_date or None,
-            compliance_requirements=compliance_requirements or None,
-        )
+            if not key_provisions:
+                key_provisions = response_text.strip()
 
-    def _parse_comparison_response(
-        self, response_text: str
-    ) -> StructuredComparison:
-        """Parse LLM response text into a StructuredComparison.
+            return StructuredSummary(
+                key_provisions=key_provisions,
+                applicability=applicability or None,
+                effective_date=effective_date or None,
+                compliance_requirements=compliance_requirements or None,
+            )
 
-        Splits the response by section headers (Common Provisions, Differences,
-        Superseded Clauses, Effective Date Changes). If a section is not found,
-        sets it to None.
+    def _parse_comparison_response(self, response_text: str) -> StructuredComparison:
+        """Parse LLM JSON response into a StructuredComparison.
 
         Args:
-            response_text: Raw LLM response text.
+            response_text: Raw LLM response text (should be JSON).
 
         Returns:
-            StructuredComparison with parsed sections.
+            StructuredComparison with parsed fields.
         """
-        common_provisions = self._extract_section(
-            response_text, r"Common\s*Provisions"
-        )
-        differences = self._extract_section(
-            response_text, r"Differences"
-        )
-        superseded_clauses = self._extract_section(
-            response_text, r"Superseded\s*Clauses"
-        )
-        effective_date_changes = self._extract_section(
-            response_text, r"Effective\s*Date\s*Changes"
-        )
+        import json
 
-        # common_provisions and differences are required; fallback to full text
-        if not common_provisions:
-            common_provisions = response_text.strip()
-        if not differences:
-            differences = ""
+        try:
+            data = json.loads(response_text)
+            return StructuredComparison(
+                common_provisions=data.get("common_provisions") or "",
+                differences=data.get("differences") or "",
+                superseded_clauses=data.get("superseded_clauses"),
+                effective_date_changes=data.get("effective_date_changes"),
+            )
+        except (json.JSONDecodeError, TypeError):
+            # Fallback: use regex parsing if JSON fails
+            common_provisions = self._extract_section(response_text, r"Common\s*Provisions")
+            differences = self._extract_section(response_text, r"Differences")
+            superseded_clauses = self._extract_section(response_text, r"Superseded\s*Clauses")
+            effective_date_changes = self._extract_section(response_text, r"Effective\s*Date\s*Changes")
 
-        return StructuredComparison(
-            common_provisions=common_provisions,
-            differences=differences,
-            superseded_clauses=superseded_clauses or None,
-            effective_date_changes=effective_date_changes or None,
-        )
+            if not common_provisions:
+                common_provisions = response_text.strip()
+            if not differences:
+                differences = ""
+
+            return StructuredComparison(
+                common_provisions=common_provisions,
+                differences=differences,
+                superseded_clauses=superseded_clauses or None,
+                effective_date_changes=effective_date_changes or None,
+            )
 
     def _extract_section(self, text: str, header_pattern: str) -> str | None:
         """Extract a section from text by looking for a header pattern.

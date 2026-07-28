@@ -5,102 +5,153 @@
       "category": "Circular",
       "url_template": "/circulars",
       "selectors": {
-        "document_row": "table tbody tr",
-        "title_english": "td:nth-child(3)",
-        "publication_date": "td:nth-child(5)",
+        "document_row": "table.table tbody tr",
+        "title_english": "td.table-col-shortDesc",
+        "publication_date": "td.table-col-lastUpdated",
         "reference_number": null,
-        "pdf_link": "td:nth-child(6) a[href*='document-detail'], td:nth-child(6) a[download]",
+        "pdf_link": "td.table-col-documents a[href*='/documents/']",
         "department": null,
         "applicability": null
       },
       "pagination": {
-        "next_selector": "a:has-text('Next'), .pagination .next a, a.next",
-        "max_pages": 30
+        "next_selector": ".taglib-search-iterator-page-iterator-bottom a:has-text('Next'), .pagination a:has-text('Next')",
+        "max_pages": 50
       }
     },
     {
       "category": "Notification",
       "url_template": "/notifications",
       "selectors": {
-        "document_row": "table tbody tr",
-        "title_english": "td:nth-child(3)",
-        "publication_date": "td:nth-child(5)",
-        "reference_number": "td:nth-child(7)",
-        "pdf_link": "td:nth-child(8) a[href*='document-detail'], td:nth-child(8) a[download]",
+        "document_row": "table.table tbody tr",
+        "title_english": "td.table-col-shortDesc",
+        "publication_date": "td.table-col-lastUpdated",
+        "reference_number": "td.table-col-subTitle",
+        "pdf_link": "td.table-col-documents a[href*='/documents/']",
         "department": null,
         "applicability": null
       },
       "pagination": {
-        "next_selector": "a:has-text('Next'), .pagination .next a, a.next",
-        "max_pages": 30
+        "next_selector": ".taglib-search-iterator-page-iterator-bottom a:has-text('Next'), .pagination a:has-text('Next')",
+        "max_pages": 50
       }
     },
     {
       "category": "Guideline",
       "url_template": "/guidelines",
       "selectors": {
-        "document_row": "table tbody tr",
-        "title_english": "td:nth-child(3)",
-        "publication_date": "td:nth-child(5)",
+        "document_row": "table.table tbody tr",
+        "title_english": "td.table-col-shortDesc",
+        "publication_date": "td.table-col-lastUpdated",
         "reference_number": null,
-        "pdf_link": "td:nth-child(6) a[href*='document-detail'], td:nth-child(6) a[download]",
+        "pdf_link": "td.table-col-documents a[href*='/documents/']",
         "department": null,
         "applicability": null
       },
       "pagination": {
-        "next_selector": "a:has-text('Next'), .pagination .next a, a.next",
-        "max_pages": 30
-      }
-    },
-    {
-      "category": "Master_Circular",
-      "url_template": "/master-circulars",
-      "selectors": {
-        "document_row": "table tbody tr",
-        "title_english": "td:nth-child(3)",
-        "publication_date": "td:nth-child(5)",
-        "reference_number": null,
-        "pdf_link": "td:nth-child(6) a[href*='document-detail'], td:nth-child(6) a[download]",
-        "department": null,
-        "applicability": null
-      },
-      "pagination": {
-        "next_selector": "a:has-text('Next'), .pagination .next a, a.next",
-        "max_pages": 10
+        "next_selector": ".taglib-search-iterator-page-iterator-bottom a:has-text('Next'), .pagination a:has-text('Next')",
+        "max_pages": 50
       }
     },
     {
       "category": "Exposure_Draft",
       "url_template": "/exposure-drafts",
       "selectors": {
-        "document_row": "table tbody tr",
-        "title_english": "td:nth-child(3)",
-        "publication_date": "td:nth-child(5)",
+        "document_row": "table.table tbody tr",
+        "title_english": "td.table-col-shortDesc",
+        "publication_date": "td.table-col-lastUpdated",
         "reference_number": null,
-        "pdf_link": "td:nth-child(6) a[href*='document-detail'], td:nth-child(6) a[download]",
+        "pdf_link": "td.table-col-documents a[href*='/documents/']",
         "department": null,
         "applicability": null
       },
       "pagination": {
-        "next_selector": "a:has-text('Next'), .pagination .next a, a.next",
+        "next_selector": ".taglib-search-iterator-page-iterator-bottom a:has-text('Next'), .pagination a:has-text('Next')",
         "max_pages": 10
       }
     },
     {
       "category": "Order",
-      "url_template": "/orders",
+      "url_template": "/orders1",
       "selectors": {
-        "document_row": "table tbody tr",
-        "title_english": "td:nth-child(3)",
-        "publication_date": "td:nth-child(5)",
-        "reference_number": null,
-        "pdf_link": "td:nth-child(6) a[href*='document-detail'], td:nth-child(6) a[download]",
+        "document_row": "table.table tbody tr",
+        "title_english": "td.table-col-shortDesc",
+        "publication_date": "td.table-col-lastUpdated",
+        "reference_number": "td.table-col-subTitle",
+        "pdf_link": "td.table-col-documents a[href*='/documents/']",
         "department": null,
         "applicability": null
       },
       "pagination": {
-        "next_selector": "a:has-text('Next'), .pagination .next a, a.next",
-        "max_pages": 30
+        "next_selector": ".taglib-search-iterator-page-iterator-bottom a:has-text('Next'), .pagination a:has-text('Next')",
+        "max_pages": 10
+      }
+    },
+    {
+      "category": "Act",
+      "url_template": "/acts",
+      "selectors": {
+        "document_row": "table.table tbody tr",
+        "title_english": "td.table-col-shortDesc",
+        "publication_date": "td.table-col-lastUpdated",
+        "reference_number": "td.table-col-subTitle",
+        "pdf_link": "td.table-col-documents a[href*='/documents/']",
+        "department": null,
+        "applicability": null
+      },
+      "pagination": {
+        "next_selector": ".taglib-search-iterator-page-iterator-bottom a:has-text('Next'), .pagination a:has-text('Next')",
+        "max_pages": 5
+      }
+    },
+    {
+      "category": "Rule",
+      "url_template": "/rules",
+      "selectors": {
+        "document_row": "table.table tbody tr",
+        "title_english": "td.table-col-shortDesc",
+        "publication_date": "td.table-col-lastUpdated",
+        "reference_number": "td.table-col-subTitle",
+        "pdf_link": "td.table-col-documents a[href*='/documents/']",
+        "department": null,
+        "applicability": null
+      },
+      "pagination": {
+        "next_selector": ".taglib-search-iterator-page-iterator-bottom a:has-text('Next'), .pagination a:has-text('Next')",
+        "max_pages": 5
+      }
+    },
+    {
+      "category": "Regulation",
+      "url_template": "/consolidated-gazette-notified-regulations",
+      "selectors": {
+        "document_row": "table.table tbody tr",
+        "title_english": "td.table-col-shortDesc",
+        "publication_date": "td.table-col-lastUpdated",
+        "reference_number": "td.table-col-subTitle",
+        "pdf_link": "td.table-col-documents a[href*='/documents/']",
+        "department": null,
+        "applicability": null
+      },
+      "pagination": {
+        "next_selector": ".taglib-search-iterator-page-iterator-bottom a:has-text('Next'), .pagination a:has-text('Next')",
+        "max_pages": 15
+      }
+    },
+    {
+      "category": "Notice",
+      "url_template": "/notices1",
+      "selectors": {
+        "document_row": "table.table tbody tr",
+        "title_english": "td.table-col-shortDesc",
+        "publication_date": "td.table-col-lastUpdated",
+        "reference_number": "td.table-col-subTitle",
+        "pdf_link": "td.table-col-documents a[href*='/documents/']",
+        "department": null,
+        "applicability": null
+      },
+      "pagination": {
+        "next_selector": ".taglib-search-iterator-page-iterator-bottom a:has-text('Next'), .pagination a:has-text('Next')",
+        "max_pages": 5
       }
     }
   ],

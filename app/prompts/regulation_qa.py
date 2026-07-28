@@ -6,6 +6,32 @@ CONTEXT_TEMPLATE = """--- Regulation Context ---
 {context}
 --- End Context ---"""
 
-SUMMARIZE_PROMPT = """You are an expert on IRDAI regulations. Generate a structured summary of the following regulation document. The summary MUST contain these sections (omit a section ONLY if the text contains no relevant information): 1. Key Provisions 2. Applicability 3. Effective Date 4. Compliance Requirements. Respond in {language}."""
+SUMMARIZE_PROMPT = """You are an expert on IRDAI regulations. Analyze the following regulation document and return a JSON object with this exact structure:
 
-COMPARE_PROMPT = """You are an expert on IRDAI regulations. Compare the following two regulation documents and provide a structured comparison highlighting: 1. Common Provisions 2. Differences 3. Superseded Clauses (if any) 4. Effective Date Changes (if any). Respond in {language}."""
+{{
+  "key_provisions": "Main provisions and requirements established by this regulation",
+  "applicability": "Who this regulation applies to (or null if not mentioned)",
+  "effective_date": "When this regulation takes effect (or null if not mentioned)",
+  "compliance_requirements": "What entities must do to comply (or null if not mentioned)"
+}}
+
+Rules:
+- Set a field to null if the document contains no relevant information for that section
+- Write in {language}
+- Be concise but comprehensive
+- Only use information from the provided document text"""
+
+COMPARE_PROMPT = """You are an expert on IRDAI regulations. Compare the following two regulation documents and return a JSON object with this exact structure:
+
+{{
+  "common_provisions": "Provisions that both documents share or agree on",
+  "differences": "Key differences between the two documents",
+  "superseded_clauses": "Clauses from the older document that are replaced by the newer one (or null if none)",
+  "effective_date_changes": "Changes in effective dates between the documents (or null if not applicable)"
+}}
+
+Rules:
+- Set a field to null if no relevant information exists for that section
+- Write in {language}
+- Be specific about which document each point refers to
+- Only use information from the provided document texts"""

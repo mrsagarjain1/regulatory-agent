@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: irdai-regulation-agent
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: irdai_regulations
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        value: https://api.deepseek.com
+      - key: LLM_MODEL
+        value: deepseek-chat
+      - key: LLM_TEMPERATURE
+        value: "0.0"
+      - key: SCRAPE_CONFIG_PATH
+        value: scrape_config.json
+      - key: SCRAPE_INTERVAL_HOURS
+        value: "24"
+      - key: CHUNK_MAX_TOKENS
+        value: "500"
+      - key: CHUNK_OVERLAP_TOKENS
+        value: "100"
+      - key: SIMILARITY_THRESHOLD
+        value: "0.3"
+      - key: TOP_K
+        value: "10"
+      - key: APP_HOST
+        value: 0.0.0.0
+      - key: APP_PORT
+        value: "8000"
+      - key: APP_ENV
+        value: production
+      - key: APP_LOG_LEVEL
+        value: INFO
