@@ -4,10 +4,11 @@ AI-powered backend that scrapes, indexes, and provides intelligent access to reg
 
 ## What it does
 
-- **Scrapes** regulation documents (circulars, notifications, guidelines, orders, exposure drafts) from [irdai.gov.in](https://irdai.gov.in/)
+- **Scrapes** regulation documents (circulars, notifications, guidelines, orders, exposure drafts, regulations, acts, rules, notices) from [irdai.gov.in](https://irdai.gov.in/)
 - **Downloads and stores** PDF files in MongoDB GridFS
 - **Extracts text** from PDFs using PyMuPDF (with Tesseract OCR fallback for scanned documents)
 - **Chunks and embeds** text using MongoDB Atlas Automated Embedding (Voyage-4)
+- **Enriches** documents with LLM-extracted metadata (line of business, action items, applicability)
 - **AI Agent** answers natural language questions about IRDAI regulations using RAG (DeepSeek-V4)
 - **Scheduled scraping** keeps the database current with new publications
 
@@ -93,26 +94,105 @@ docker-compose up
 |--------|----------|-------------|
 | GET | `/health` | Health check |
 
-## Usage Examples
+## API Request/Response Examples
 
 ### Ask a question
 ```bash
 curl -X POST http://localhost:8000/api/v1/agent/query \
   -H "Content-Type: application/json" \
-  -d '{"question": "What are the IRDAI cyber security guidelines?"}'
+  -d '{"question": "What are the IRDAI cyber security guidelines?", "top_k": 5}'
 ```
 
-### Trigger a scrape (filtered)
+Response:
+```json
+{
+  "answer": "...",
+  "citations": [
+    {
+      "document_id": "9189223",
+      "title": "IRDAI Information and Cybersecurity Guidelines, 2026",
+      "category": "Guideline",
+      "publication_date": "2026-03-04"
+    }
+  ]
+}
+```
+
+### Summarize a document
+```bash
+curl -X POST http://localhost:8000/api/v1/agent/summarize/9658463
+```
+
+No request body needed. The document ID is in the URL path.
+
+Response:
+```json
+{
+  "document_id": "9658463",
+  "title": "Circular - Clarifications on implementation of Indian Accounting Standards",
+  "summary": {
+    "key_provisions": "...",
+    "applicability": "...",
+    "effective_date": "...",
+    "compliance_requirements": "..."
+  },
+  "partial_document": false
+}
+```
+
+### Compare two documents
+```bash
+curl -X POST http://localhost:8000/api/v1/agent/compare \
+  -H "Content-Type: application/json" \
+  -d '{"document_id_1": "9658463", "document_id_2": "9122615"}'
+```
+
+Response:
+```json
+{
+  "document_id_1": "9658463",
+  "document_id_2": "9122615",
+  "title_1": "...",
+  "title_2": "...",
+  "comparison": {
+    "common_provisions": "...",
+    "differences": "...",
+    "superseded_clauses": "...",
+    "effective_date_changes": "..."
+  },
+  "partial_documents": []
+}
+```
+
+### Trigger a scrape
 ```bash
 curl -X POST http://localhost:8000/api/v1/scraper/trigger \
   -H "Content-Type: application/json" \
-  -d '{"category": "Circular", "year": 2026, "month": 7}'
+  -d '{"year": 2026}'
 ```
+
+Optional filters: `year`, `month`, `category`. Omit body for a full scrape.
 
 ### List regulations
 ```bash
 curl "http://localhost:8000/api/v1/regulations?category=Circular&year=2026"
 ```
+
+## Scraped Categories
+
+| Category | URL Path | Description |
+|----------|----------|-------------|
+| Circular | `/circulars` | Regulatory circulars |
+| Notification | `/notifications` | Official notifications |
+| Guideline | `/guidelines` | Industry guidelines |
+| Exposure_Draft | `/exposure-drafts` | Consultation papers and draft regulations |
+| Order | `/orders1` | Regulatory orders |
+| Act | `/acts` | Insurance acts |
+| Rule | `/rules` | Insurance rules |
+| Regulation | `/consolidated-gazette-notified-regulations` | Gazette-notified regulations |
+| Notice | `/notices1` | Public notices |
+
+The scraper uses CSS class-based selectors (`td.table-col-shortDesc`, `td.table-col-lastUpdated`, `td.table-col-documents`) and direct URL-based pagination via Playwright.
 
 ## Configuration
 
@@ -126,6 +206,7 @@ Key variables:
 - `SCRAPE_INTERVAL_HOURS` — Auto-scrape interval (default: 24)
 - `SIMILARITY_THRESHOLD` — Vector search minimum score (default: 0.3)
 - `CHUNK_MAX_TOKENS` — Max tokens per chunk (default: 500)
+- `TESSERACT_CMD` — Path to Tesseract binary (default: `C:\Program Files\Tesseract-OCR\tesseract.exe`)
 
 ## Atlas Setup
 
@@ -139,13 +220,22 @@ See docs for detailed index JSON definitions.
 
 ```
 Client → FastAPI → Agent Service (RAG)
-                 → Scraper Service → IRDAI Website
+                 → Scraper Service → IRDAI Website (Playwright)
                  → Parser Service → PyMuPDF/Tesseract
                  → Chunker Service → MongoDB
+                 → Enrichment Service → DeepSeek (metadata extraction)
                  ↕
            MongoDB Atlas (metadata + GridFS + Vector Search + Atlas Search)
                  ↕
            DeepSeek-V4 (LLM)
+```
+
+## Pipeline Flow
+
+```
+Scrape → Download PDF → Extract Text → Chunk → Enrich (LLM) → Store
+                                                                  ↓
+                                          Query → Vector Search → RAG → Answer
 ```
 
 ## License
