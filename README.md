@@ -2,6 +2,8 @@
 
 AI-powered backend that scrapes, indexes, and provides intelligent access to regulations published by the Insurance Regulatory and Development Authority of India (IRDAI).
 
+> **Frontend UI**: This is the backend API. For the web interface, see [ui-regulatory-agent](https://github.com/mrsagarjain1/ui-regulatory-agent).
+
 ## What it does
 
 - **Scrapes** regulation documents (circulars, notifications, guidelines, orders, exposure drafts, regulations, acts, rules, notices) from [irdai.gov.in](https://irdai.gov.in/)
@@ -237,6 +239,32 @@ Scrape → Download PDF → Extract Text → Chunk → Enrich (LLM) → Store
                                                                   ↓
                                           Query → Vector Search → RAG → Answer
 ```
+
+## Related Repositories
+
+| Repository | Description |
+|-----------|-------------|
+| [ui-regulatory-agent](https://github.com/mrsagarjain1/ui-regulatory-agent) | Next.js frontend — chat, browse regulations, compare, and administer scraping |
+| [regulatory-agent](https://github.com/mrsagarjain1/regulatory-agent) | This repo — FastAPI backend, scraper, AI agent |
+
+## Running the Full Stack
+
+```bash
+# Terminal 1 — Backend
+cd regulatory-agent
+cp .env.example .env   # configure MongoDB URI + DeepSeek key
+uv sync
+uv run playwright install chromium
+uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+# Terminal 2 — Frontend
+cd ui-regulatory-agent
+npm install
+echo "NEXT_PUBLIC_API_BASE_URL=http://localhost:8000" > .env
+npm run dev
+```
+
+Then open [http://localhost:3000](http://localhost:3000).
 
 ## License
 
