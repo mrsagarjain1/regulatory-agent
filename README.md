@@ -12,7 +12,7 @@ AI-powered backend that scrapes, indexes, and provides intelligent access to reg
 - **Chunks and embeds** text using MongoDB Atlas Automated Embedding (Voyage-4)
 - **Enriches** documents with LLM-extracted metadata (line of business, action items, applicability)
 - **AI Agent** answers natural language questions about IRDAI regulations using RAG (DeepSeek-V4)
-- **Scheduled scraping** keeps the database current with new publications
+- **Scheduled scraping** keeps the database current with new publications.
 
 ## Tech Stack
 
