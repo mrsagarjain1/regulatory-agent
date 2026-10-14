@@ -14,7 +14,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml ./
+# Copy everything hatchling needs to build the project metadata:
+# pyproject.toml (config), README.md (readme field), and the app/ package.
+COPY pyproject.toml README.md ./
+COPY app/ ./app/
 
 # Install Python dependencies into a virtual env for clean copy
 RUN python -m venv /opt/venv
