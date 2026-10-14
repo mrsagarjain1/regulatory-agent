@@ -7,6 +7,7 @@ interval. Handles stale job cleanup on startup and prevents concurrent runs.
 import logging
 from datetime import datetime, timedelta, timezone
 
+import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
@@ -29,13 +30,23 @@ class SchedulerService:
     - Graceful shutdown of the scheduler
     """
 
-    def __init__(self, interval_hours: int) -> None:
+    def __init__(
+        self,
+        interval_hours: int,
+        keep_alive_url: str | None = None,
+        keep_alive_interval_minutes: int = 14,
+    ) -> None:
         """Initialize the scheduler service.
 
         Args:
             interval_hours: Interval in hours between scheduled scrape jobs.
+            keep_alive_url: Base URL to self-ping to keep the service awake.
+                If None, the keep-alive job is not registered.
+            keep_alive_interval_minutes: Interval in minutes between self-pings.
         """
         self._interval_hours = interval_hours
+        self._keep_alive_url = keep_alive_url
+        self._keep_alive_interval_minutes = keep_alive_interval_minutes
         self._scheduler = AsyncIOScheduler()
 
     async def start(self) -> None:
@@ -60,6 +71,22 @@ class SchedulerService:
             name="Periodic IRDAI scrape job",
             replace_existing=True,
         )
+
+        if self._keep_alive_url:
+            self._scheduler.add_job(
+                self._keep_alive_ping,
+                trigger=IntervalTrigger(
+                    minutes=self._keep_alive_interval_minutes
+                ),
+                id="keep_alive",
+                name="Keep-alive self-ping",
+                replace_existing=True,
+            )
+            logger.info(
+                "Keep-alive registered: pinging %s/health every %d minute(s)",
+                self._keep_alive_url.rstrip("/"),
+                self._keep_alive_interval_minutes,
+            )
 
         self._scheduler.start()
         logger.info("Scheduler started successfully")
@@ -148,3 +175,20 @@ class SchedulerService:
             logger.info("Scheduled scrape job completed")
         except Exception:
             logger.exception("Scheduled scrape job failed with an error")
+
+    async def _keep_alive_ping(self) -> None:
+        """Ping the service's own /health endpoint to prevent idle sleep.
+
+        Render's free tier spins a service down after ~15 minutes without
+        inbound traffic. This self-ping produces inbound traffic on a shorter
+        interval so the service stays awake while the process is running.
+        """
+        url = f"{self._keep_alive_url.rstrip('/')}/health"
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(url)
+            logger.info(
+                "Keep-alive ping to %s returned %d", url, response.status_code
+            )
+        except Exception as exc:
+            logger.warning("Keep-alive ping to %s failed: %s", url, exc)

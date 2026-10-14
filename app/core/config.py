@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     SCRAPE_CONFIG_PATH: str = "scrape_config.json"
     SCRAPE_INTERVAL_HOURS: int = 24
 
+    # Keep-alive (prevents Render free tier from sleeping)
+    # Render injects RENDER_EXTERNAL_URL automatically on deploy.
+    KEEP_ALIVE_ENABLED: bool = True
+    KEEP_ALIVE_INTERVAL_MINUTES: int = 14
+    RENDER_EXTERNAL_URL: str = "https://irdai-regulation-agent.onrender.com"
+
     # Chunking
     CHUNK_MAX_TOKENS: int = 500
     CHUNK_OVERLAP_TOKENS: int = 100

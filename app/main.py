@@ -100,7 +100,13 @@ async def lifespan(app: FastAPI):
     from app.services.scheduler import SchedulerService
 
     scheduler_service = SchedulerService(
-        interval_hours=settings.SCRAPE_INTERVAL_HOURS
+        interval_hours=settings.SCRAPE_INTERVAL_HOURS,
+        keep_alive_url=(
+            settings.RENDER_EXTERNAL_URL
+            if settings.KEEP_ALIVE_ENABLED
+            else None
+        ),
+        keep_alive_interval_minutes=settings.KEEP_ALIVE_INTERVAL_MINUTES,
     )
     await scheduler_service.start()
     logger.info("Scheduler started")
